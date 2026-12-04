@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meridian Ledger</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080d18;color:#e9eefb;font:15px system-ui,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px}.brand{font-size:25px;font-weight:800;letter-spacing:.4px}.sub{color:#9aa8c4;margin:5px 0 22px}
+.card{background:#111a2c;border:1px solid #263450;border-radius:16px;padding:18px;margin:14px 0}
+h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;color:#aebbd3;font-size:13px;margin-bottom:6px}input,button{width:100%;padding:12px;border-radius:10px;border:1px solid #354765;background:#0b1322;color:#fff;font:inherit}
+button{background:#2676e8;border:0;font-weight:700;margin-top:10px;cursor:pointer}button.secondary{background:#263650}button.danger{background:#803b48}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#0b1322;border-radius:12px;padding:12px}.stat b{display:block;font-size:22px;margin-top:5px}.muted{color:#91a1bd;font-size:13px}
+li{padding:8px 0;border-bottom:1px solid #263450}.notice{color:#f4cb79;font-size:13px;line-height:1.5}
+@media(max-width:600px){.grid,.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body><main>
+<div class="brand">MERIDIAN LEDGER</div><div class="sub">Aviator session tracker &amp; analysis</div>
+<section class="card"><h2>Aviator round entry</h2>
+<div class="grid">
+<div><label for="session">Session label</label><input id="session" placeholder="e.g. Evening session"></div>
+<div><label for="multiplier">Completed multiplier (x)</label><input id="multiplier" type="number" min="1" step="0.01" placeholder="e.g. 2.45"></div>
+</div><button id="save">Save round</button>
+<div class="stats" style="margin-top:14px">
+<div class="stat"><span class="muted">Rounds recorded</span><b id="count">0</b></div>
+<div class="stat"><span class="muted">Historical average</span><b id="average">—</b></div>
+<div class="stat"><span class="muted">Highest recorded</span><b id="highest">—</b></div>
+</div></section>
+<section class="card"><h2>Telegram analysis</h2>
+<label for="chat">Telegram Chat ID</label><input id="chat" placeholder="Your numeric Telegram chat ID">
+<button id="send">Send analysis to Telegram</button><p id="status" class="muted" aria-live="polite"></p>
+</section>
+<section class="card"><h2>Recent rounds</h2><ol id="history"><li class="muted">No Aviator rounds recorded yet.</li></ol><button class="secondary" id="clear">Clear local history</button></section>
+<p class="notice">Important: Aviator outcomes are random. This dashboard records completed rounds and summarizes historical results; it cannot reliably predict or guarantee future outcomes.</p>
+</main>
+<script>
+const KEY='meridianAviatorRounds';
+let rounds=JSON.parse(localStorage.getItem(KEY)||'[]');
+const $=id=>document.getElementById(id);
+function render(){
+ $('count').textContent=rounds.length;
+ $('average').textContent=rounds.length?(rounds.reduce((s,r)=>s+r.value,0)/rounds.length).toFixed(2)+'x':'—';
+ $('highest').textContent=rounds.length?Math.max(...rounds.map(r=>r.value)).toFixed(2)+'x':'—';
+ $('history').innerHTML=rounds.length?rounds.slice().reverse().slice(0,30).map(r=>`<li>${r.value.toFixed(2)}x <span class="muted">— ${escapeHtml(r.session)} · ${new Date(r.time).toLocaleString()}</span></li>`).join(''):'<li class="muted">No Aviator rounds recorded yet.</li>';
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('save').onclick=()=>{const v=Number($('multiplier').value);if(!Number.isFinite(v)||v<1){alert('Enter a valid multiplier of 1.00x or higher.');return;}rounds.push({value:v,session:$('session').value.trim()||'Unlabelled session',time:Date.now()});localStorage.setItem(KEY,JSON.stringify(rounds));$('multiplier').value='';render();};
+$('clear').onclick=()=>{if(confirm('Clear all saved rounds on this device?')){rounds=[];localStorage.setItem(KEY,'[]');render();}};
+$('send').onclick=async()=>{const chatId=$('chat').value.trim();if(!chatId){$('status').textContent='Enter your Telegram Chat ID first.';return;}if(!rounds.length){$('status').textContent='Record at least one completed round first.';return;}
+$('status').textContent='Sending…';try{const res=await fetch('/api/send-analysis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chatId,rounds})});const data=await res.json();if(!res.ok)throw new Error(data.error||'Message could not be sent.');$('status').textContent='Analysis sent to Telegram.';}catch(e){$('status').textContent=e.message||'Could not connect to the server.';}};
+render();
+</script></body></html>
